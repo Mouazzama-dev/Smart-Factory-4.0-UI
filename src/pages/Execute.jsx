@@ -11,12 +11,13 @@ function Execute() {
 
   const [result, setResult] = useState(null);
   const [logs, setLogs] = useState([]);
+  const [machineActions, setMachineActions] = useState([]);
 
   // 🔄 Load identities
   const fetchData = async () => {
     const res = await API.get("/identity/all");
-    setOperators(res.data.operators);
-    setMachines(res.data.machines);
+    setOperators(res.data.operators || []);
+    setMachines(res.data.machines || []);
   };
 
   // 🔄 Load logs
@@ -33,15 +34,32 @@ function Execute() {
     fetchData();
     fetchLogs();
 
-    const interval = setInterval(fetchLogs, 2000); // realtime feel
+    const interval = setInterval(fetchLogs, 2000);
     return () => clearInterval(interval);
   }, []);
+
+  // ✅ machine select hone par uske actions lao
+  useEffect(() => {
+    const selectedMachine = machines.find((m) => m.did === machine);
+
+    if (selectedMachine?.allowedActions?.length > 0) {
+      setMachineActions(selectedMachine.allowedActions);
+      setAction(selectedMachine.allowedActions[0]);
+    } else {
+      setMachineActions([]);
+      setAction("");
+    }
+  }, [machine, machines]);
 
   // 🚀 EXECUTION FLOW
   const run = async () => {
     try {
       if (!operator || !machine) {
         return alert("Select operator & machine");
+      }
+
+      if (!action) {
+        return alert("No action available for selected machine");
       }
 
       // 1️⃣ DID RESOLUTION
@@ -87,7 +105,6 @@ function Execute() {
         bufferSize: r5.data.size,
         tx: r6.data.tx || null,
       });
-
     } catch (err) {
       console.error(err);
       setResult({
@@ -99,37 +116,49 @@ function Execute() {
 
   return (
     <div className="p-6 text-green-400 bg-black min-h-screen">
-
       <h2 className="text-xl mb-4">Factory Execution</h2>
 
       {/* Controls */}
       <div className="flex flex-wrap gap-3">
-
-        <select onChange={(e) => setOperator(e.target.value)} className="bg-gray-800 p-2">
-          <option>Select Operator</option>
-          {operators.map(o => (
+        <select
+          onChange={(e) => setOperator(e.target.value)}
+          className="bg-gray-800 p-2"
+        >
+          <option value="">Select Operator</option>
+          {operators.map((o) => (
             <option key={o.did} value={o.did}>
               {o.alias}
             </option>
           ))}
         </select>
 
-        <select onChange={(e) => setMachine(e.target.value)} className="bg-gray-800 p-2">
-          <option>Select Machine</option>
-          {machines.map(m => (
+        <select
+          onChange={(e) => setMachine(e.target.value)}
+          className="bg-gray-800 p-2"
+        >
+          <option value="">Select Machine</option>
+          {machines.map((m) => (
             <option key={m.did} value={m.did}>
               {m.alias}
             </option>
           ))}
         </select>
 
-        <select onChange={(e) => setAction(e.target.value)} className="bg-gray-800 p-2">
-          <option>SWITCH_ON</option>
-          <option>SWITCH_OFF</option>
-          <option>MOVE_UP</option>
-          <option>MOVE_DOWN</option>
-          <option>ROTATE</option>
-          <option>CUT</option>
+        <select
+          value={action}
+          onChange={(e) => setAction(e.target.value)}
+          className="bg-gray-800 p-2"
+          disabled={machineActions.length === 0}
+        >
+          {machineActions.length === 0 ? (
+            <option value="">No actions available</option>
+          ) : (
+            machineActions.map((act) => (
+              <option key={act} value={act}>
+                {act}
+              </option>
+            ))
+          )}
         </select>
 
         <button
@@ -139,6 +168,15 @@ function Execute() {
           Execute
         </button>
       </div>
+
+      {/* ✅ selected machine ops preview */}
+      {machine && machineActions.length > 0 && (
+        <div className="mt-4 bg-gray-900 p-3 rounded">
+          <p className="text-sm text-blue-300">
+            Allowed operations: {machineActions.join(", ")}
+          </p>
+        </div>
+      )}
 
       {/* RESULT */}
       {result && (
@@ -155,7 +193,6 @@ function Execute() {
         <h3 className="mb-2 text-blue-400">Live Activity</h3>
 
         <div className="bg-gray-900 p-4 rounded h-64 overflow-y-auto text-sm">
-
           {logs.length === 0 && (
             <p className="text-gray-500">No activity yet...</p>
           )}
@@ -165,16 +202,20 @@ function Execute() {
 
             if (log.includes("BLOCKED")) color = "text-red-400";
             if (log.includes("TX")) color = "text-yellow-400";
+            if (log.includes("Waiting")) color = "text-yellow-300";
+            if (log.includes("Sending")) color = "text-yellow-300";
 
             return (
-              <div key={i} className={`border-b border-gray-700 py-1 ${color}`}>
+              <div
+                key={i}
+                className={`border-b border-gray-700 py-1 ${color}`}
+              >
                 {log}
               </div>
             );
           })}
         </div>
       </div>
-
     </div>
   );
 }
